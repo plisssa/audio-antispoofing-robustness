@@ -85,6 +85,7 @@ ASVspoof 2019 LA, ASVspoof 2021 LA, In-the-Wild, ASVspoof 5 (оценочная 
 python analysis/verify_stats.py --report results/report
 python analysis/verify_wave2.py --results results/wave2
 python figures/make_figures.py --results results/report --out figures/out
+python figures/make_figures_wave2.py --results results/wave2 --out figures/out/wave2
 ```
 
 `verify_wave2.py` выводит: перенос при общем и разном энкодере по трём доменам (знаковый
@@ -93,7 +94,7 @@ python figures/make_figures.py --results results/report --out figures/out
 проверки маскировки, PESQ, разброс по зёрнам и сравнение A17/A18 на ASVspoof 5.
 
 Пересборка `results/wave2` из своих прогонов:
-`python analysis/collect_wave2.py --root <каталог с runs*> --out results/wave2`.
+`python analysis/collect_wave2.py --root <каталог с runs*> --out results/wave2` (нужен установленный пакет `adfd`).
 
 ## Метрики
 

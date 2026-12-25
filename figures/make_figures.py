@@ -13,6 +13,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Patch
 parser = argparse.ArgumentParser()
 parser.add_argument("--results", default="results/report")
 parser.add_argument("--out", default="figures/out")
+parser.add_argument("--only", choices=["transfer"])
 args = parser.parse_args()
 
 R = args.results
@@ -58,10 +59,10 @@ L = {
  "ru": dict(
     doms=["ASVspoof\n2019 LA", "ASVspoof\n2021 LA", "In-the-Wild"], eer="EER",
     dsh="Сдвиг домена: EER детекторов по трём корпусам",
-    snr="Бюджет возмущения, дБ (SNR)", asr="Доля успеха атаки (ASR)",
-    dose="Доза–эффект атак: ASR по бюджету SNR (ASVspoof 2019 LA)",
+    snr="Сила возмущения, дБ (SNR)", asr="Доля успеха атаки (ASR)",
+    dose="Доза–эффект атак: ASR по силе возмущения SNR (ASVspoof 2019 LA)",
     deer="ΔEER", vdeer="Приращение ошибки жертвы, ΔEER",
-    trf="Перенос PGD: общий фронтенд против иного (ASVspoof 2019 LA)",
+    trf="Перенос PGD: общий фронтенд против другого входа (ASVspoof 2019 LA)",
     shared="XLSR-Mamba → SSL-AASIST (общий XLS-R)", diff="XLSR-Mamba → AASIST (иной вход)",
     cal="Разъединение различения и калибровки (In-the-Wild)",
     cllr="Cllr (калибровка, лог. шкала)", broken="Cllr = 1 (калибровка непригодна выше)",
@@ -571,6 +572,9 @@ def fig_arch(t, lang):
 
 for lang in ["ru", "en"]:
     t = L[lang]
+    if args.only == "transfer":
+        fig_transfer(t, lang)
+        continue
     fig_domainshift(t, lang)
     fig_attackdose(t, lang)
     fig_transfer(t, lang)

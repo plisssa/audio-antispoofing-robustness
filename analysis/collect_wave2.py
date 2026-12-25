@@ -2,8 +2,9 @@ import argparse
 import json
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
+
+from adfd.eval.metrics import equal_error_rate
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--root", required=True)
@@ -42,15 +43,7 @@ def tagged(frame, group, run, meta):
 
 
 def eer(scores, labels):
-    order = np.argsort(-scores)
-    labels = labels[order]
-    positives = max(int(labels.sum()), 1)
-    negatives = max(int(len(labels) - labels.sum()), 1)
-    tpr = np.concatenate([[0.0], np.cumsum(labels) / positives])
-    fpr = np.concatenate([[0.0], np.cumsum(1 - labels) / negatives])
-    fnr = 1.0 - tpr
-    index = int(np.argmin(np.abs(fnr - fpr)))
-    return float((fnr[index] + fpr[index]) / 2.0)
+    return equal_error_rate(scores, labels)[0]
 
 
 tables = {name: [] for name in ["attack", "transfer", "defence", "sweep", "clean", "alignment", "gradcheck", "perceptual", "asv5_per_attack"]}
@@ -79,9 +72,14 @@ for group, run in run_dirs():
         path = run / filename
         if path.exists():
             values = json.loads(path.read_text())
-            row = {"run_group": group, "run": run.name, "dataset": meta.get("dataset"), "model_name": model}
-            row.update({key: value for key, value in values.items() if not isinstance(value, (dict, list))})
-            tables["clean"].append(pd.DataFrame([row]))
+            entries = [(model, values)] if "eer" in values else [
+                (name, metrics) for name, metrics in values.items()
+                if isinstance(metrics, dict) and "eer" in metrics
+            ]
+            for name, metrics in entries:
+                row = {"run_group": group, "run": run.name, "dataset": meta.get("dataset"), "model_name": name}
+                row.update({key: value for key, value in metrics.items() if not isinstance(value, (dict, list))})
+                tables["clean"].append(pd.DataFrame([row]))
     scores_path = run / "scores.csv"
     if scores_path.exists() and meta.get("dataset") == "asvspoof5":
         scores = pd.read_csv(scores_path)
