@@ -32,7 +32,7 @@ make test
 ## Модели
 
 reference (LFCC + логистическая регрессия), RawNet2, AASIST, AASIST (базовая система ASVspoof 5),
-AASIST3 (KAN; энкодер XLSR-53 по описанию авторов), Spectra-AASIST3 (XLS-R 300M),
+AASIST3 (KAN; энкодер XLSR-53 по коду чекпойнта), Spectra-AASIST3 (XLS-R 300M),
 SSL-AASIST (XLS-R 300M), XLSR-Mamba (XLS-R 300M),
 Nes2Net (WavLM), Nes2Net-X (XLS-R 300M), линейные зонды на замороженных энкодерах
 XLS-R 300M, WavLM-large, HuBERT-large, wav2vec2-large-lv60, WavLM-base-plus.
@@ -102,7 +102,10 @@ python analysis/verify_stats.py --report results/report
 python analysis/verify_wave2.py --results results/wave2
 python figures/make_figures.py --results results/report --out figures/out
 python figures/make_figures_wave2.py --results results/wave2 --out figures/out/wave2
+python figures/make_figures_article.py --results results/wave2 --out figures/out/article
 ```
+
+`make_figures_article.py` строит рисунки 2–14 и C1 статьи.
 
 `verify_wave2.py` выводит: перенос при общем и разном энкодере по трём доменам (знаковый
 критерий по источникам, регрессия с поправкой на чистый EER жертвы, точный перестановочный критерий
