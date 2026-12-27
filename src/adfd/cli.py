@@ -677,6 +677,7 @@ def cmd_pipeline(args):
         "subset": cmd_subset,
         "merge": cmd_merge,
         "verify-dataset": cmd_verify_dataset,
+        "verify-model": cmd_verify_model,
         "run": cmd_run,
         "sweep": cmd_sweep,
         "attack": cmd_attack,

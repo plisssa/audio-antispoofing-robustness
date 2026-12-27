@@ -1,4 +1,5 @@
 import argparse
+from itertools import combinations
 
 import numpy as np
 import pandas as pd
@@ -6,19 +7,19 @@ from scipy.stats import binomtest, spearmanr
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--results", default="results/wave2")
-parser.add_argument("--permutations", type=int, default=5000)
 args = parser.parse_args()
 
-XLSR = {"ssl_aasist", "xlsr_mamba", "xlsr_linear", "nes2net_v2"}
+XLSR = {"ssl_aasist", "xlsr_mamba", "xlsr_linear", "nes2net_v2", "spectra_aasist3"}
 WAVLM = {"nes2net", "wavlm_linear"}
 STRONG = ["pgd_restarts", "pgd_margin", "pgd_warm"]
 
 transfer = pd.read_csv(f"{args.results}/transfer.csv")
 attack = pd.read_csv(f"{args.results}/attack.csv")
 alignment = pd.read_csv(f"{args.results}/alignment.csv")
-alignment = alignment[alignment.run_group == "runs_align"]
+alignment = alignment[alignment.run_group.isin(["runs_align", "runs_aasist3fix"])]
 perceptual = pd.read_csv(f"{args.results}/perceptual.csv")
 asv5 = pd.read_csv(f"{args.results}/asv5_per_attack.csv")
+encoders = pd.read_csv(f"{args.results}/encoders.csv")
 
 
 def shared(source, victim):
@@ -26,11 +27,10 @@ def shared(source, victim):
 
 
 def matrix_rows():
-    asv19 = transfer[(transfer.run_group == "runs") & transfer.run.str.endswith("_asv19_attack_matrix") & (transfer.run != "spectra_aasist3_asv19_attack_matrix")]
-    spectra = transfer[(transfer.run_group == "runs_spectrafix") & (transfer.run == "spectra_asv19_attack_matrix")]
+    asv19 = transfer[transfer.run.str.endswith("_asv19_attack_matrix") & (transfer.run != "spectra_aasist3_asv19_attack_matrix")]
     fine = transfer[(transfer.run_group == "runs_fine") & transfer.run.str.endswith("_attack")]
     frames = []
-    for domain, frame in (("asv19", pd.concat([asv19, spectra])), ("itw", fine[fine.run.str.endswith("_itw_attack")]), ("asv21", fine[fine.run.str.endswith("_asv21_attack")])):
+    for domain, frame in (("asv19", asv19), ("itw", fine[fine.run.str.endswith("_itw_attack")]), ("asv21", fine[fine.run.str.endswith("_asv21_attack")])):
         frame = frame[(frame.distortion_type == "pgd") & (frame.level == 20.0)].copy()
         frame["domain"] = domain
         frames.append(frame)
@@ -54,23 +54,30 @@ def ols(frame, columns, effects):
     return beta[1:1 + len(columns)], r2
 
 
-def permutation(frame, groups, columns, effects, n, seed=0):
-    rng = np.random.default_rng(seed)
-    frame = frame.reset_index(drop=True)
-    observed = ols(frame, columns, effects)[0][0]
-    blocks = [group.index.to_numpy() for _, group in frame.groupby(groups)]
-    exceed = 0
-    for _ in range(n):
-        labels = frame.shared.to_numpy().copy()
-        for block in blocks:
-            labels[block] = rng.permutation(labels[block])
-        if ols(frame.assign(shared=labels), columns, effects)[0][0] >= observed:
-            exceed += 1
-    return observed, (exceed + 1) / (n + 1)
+def permutation(frame, effects):
+    models = sorted(set(frame.source) | set(frame.victim))
+    first_size, second_size = len(XLSR & set(models)), len(WAVLM & set(models))
+
+    def effect(first, second):
+        group = {model: "first" if model in first else "second" if model in second else model for model in models}
+        same = [float(group[s] == group[v]) for s, v in zip(frame.source, frame.victim)]
+        return ols(frame.assign(shared=same), ["shared", "victim_clean"], effects)[0][0]
+
+    observed = effect(XLSR, WAVLM)
+    effects_by_grouping = np.array([
+        effect(first, second)
+        for first in combinations(models, first_size)
+        for second in combinations([model for model in models if model not in first], second_size)
+    ])
+    return observed, int((effects_by_grouping >= observed - 1e-9).sum()), len(effects_by_grouping)
 
 
 rows = matrix_rows()
-print("H4: transfer of PGD at 20 dB, shared vs different pretrained encoder")
+print("encoder origin: cosine between the encoder weights and public checkpoints")
+for model, row in encoders[encoders.group == "all"].pivot(index="model_name", columns="reference", values="cosine").iterrows():
+    print(f"  {model}: " + ", ".join(f"{name.split('/')[-1]} {value:+.4f}" for name, value in row.items()))
+
+print("\nH4: transfer of PGD at 20 dB, shared vs different pretrained encoder")
 for domain, frame in rows.groupby("domain", sort=False):
     wins, total = 0, 0
     for source, group in frame.groupby("source"):
@@ -78,11 +85,11 @@ for domain, frame in rows.groupby("domain", sort=False):
             continue
         total += 1
         wins += int(group[group.shared == 1].delta_eer.median() > group[group.shared == 0].delta_eer.median())
-    effect, p = permutation(frame, ["source"], ["shared", "victim_clean"], ["source"], args.permutations)
+    effect, reached, groupings = permutation(frame, ["source"])
     print(f"  {domain}: pairs {len(frame)} (shared {int(frame.shared.sum())}), median {frame[frame.shared == 1].delta_eer.median():.3f} vs {frame[frame.shared == 0].delta_eer.median():.3f}, "
-          f"sources {wins}/{total} (sign p = {binomtest(wins, total, 0.5, alternative='greater').pvalue:.4f}), adjusted effect {effect:+.3f} (permutation p = {p:.1e})")
-effect, p = permutation(rows, ["domain", "source"], ["shared", "victim_clean"], ["domain", "source"], args.permutations)
-print(f"  pooled: pairs {len(rows)}, adjusted effect {effect:+.3f} (permutation p = {p:.1e})")
+          f"sources {wins}/{total} (sign p = {binomtest(wins, total, 0.5, alternative='greater').pvalue:.4f}), adjusted effect {effect:+.3f} (exact permutation of models: {reached}/{groupings}, p = {reached / groupings:.4f})")
+effect, reached, groupings = permutation(rows, ["domain", "source"])
+print(f"  pooled: pairs {len(rows)} (shared {int(rows.shared.sum())}), adjusted effect {effect:+.3f} (exact permutation of models: {reached}/{groupings}, p = {reached / groupings:.4f})")
 
 merged = rows.merge(alignment.assign(
     domain=lambda frame: frame.dataset.map({"asvspoof2019_la": "asv19", "in_the_wild": "itw", "asvspoof2021_la": "asv21"}))[["domain", "source", "victim", "sign_alignment_mean", "cosine_mean"]],
@@ -95,7 +102,7 @@ base = ols(merged, ["shared", "victim_clean"], ["domain", "source"])[0][0]
 mediated = ols(merged, ["shared", "victim_clean", "sign_alignment_mean"], ["domain", "source"])[0][0]
 print(f"  shared-encoder effect {base:+.3f} -> {mediated:+.3f} with alignment ({100 * (1 - mediated / base):.0f}% explained)")
 
-strength = attack[attack.run_group.isin(["runs_strength", "runs_diag"]) & attack.run.str.contains("_asv19_")]
+strength = attack[(attack.run_group.isin(["runs_strength", "runs_diag"]) & attack.run.str.contains("_asv19_")) | (attack.run == "aasist3_asv19_strength")]
 strength = strength.assign(model=strength.run.str.replace(r"_asv19_.*", "", regex=True))
 print("\nH7: attack success rate, PGD-10 vs strongest attack (max of 100x3 CE, 100x3 margin, surrogate warm start)")
 for model, frame in strength.groupby("model"):

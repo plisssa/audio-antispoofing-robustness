@@ -72,8 +72,10 @@ bash scripts/download_in_the_wild.sh
 
 ```bash
 ./.venv/bin/adfd verify-model --detector reference --manifest data/bootstrap/manifest.csv --expected-eer 0.0 --tolerance 0.05
-./.venv/bin/adfd verify-model --detector aasist3 --manifest data/asvspoof2019_la/eval.csv --expected-eer 0.012 --tolerance 0.01
+./.venv/bin/adfd verify-model --detector aasist3 --manifest data/asvspoof2019_la/eval.csv --expected-eer 0.0944 --tolerance 0.015
 ```
+
+Для AASIST3 ожидаемое значение 0,0944 — результат этих же весов в Speech Anti-Spoofing Arena: веса на HuggingFace не воспроизводят числа из статьи авторов.
 
 Что проверяется:
 - `available: True` — зависимости и веса на месте;
@@ -189,7 +191,7 @@ scancel <job_id>   # остановить
 - Важно: при продолжении не менять `configs/distortions.yaml` и состав `--detector`, иначе частичные результаты не совпадут.
 
 ### 7.10. AASIST3 (репозиторий mtuciru/AASIST3, веса с HuggingFace)
-Адаптер `aasist3` импортирует класс из склонированного репозитория (`from model import aasist3`, `from_pretrained("MTUCI/AASIST3")`), вход — сырая волна 64600 семплов, выход — логиты (B,2) без softmax. Узлы офлайн → веса (AASIST3 + внутренний wav2vec2) кэшируем на логине.
+Адаптер `aasist3` импортирует класс из склонированного репозитория (`from model import aasist3`, `from_pretrained("MTUCI/AASIST3")`), вход — волна 64600 семплов, к которой адаптер применяет предыскажение 0,97, как в коде авторов; выход — логиты (B,2) без softmax. Узлы офлайн → веса (AASIST3 + внутренний wav2vec2) кэшируем на логине.
 
 ```bash
 mkdir -p third_party && ln -s ~/AASIST3 third_party/AASIST3

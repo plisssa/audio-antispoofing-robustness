@@ -25,17 +25,19 @@ def _match_length(signal, length):
     return np.pad(signal, (0, length - len(signal)))
 
 
-def _encode_command(source, encoded, codec, level):
+def _encode_command(source, encoded, codec, level, rate=None):
     command = [FFMPEG, "-y", "-i", str(source), "-c:a", ENCODER[codec]]
     if codec in NARROWBAND:
         command += ["-ar", "8000", "-ac", "1", "-b:a", f"{int(level)}k"]
     elif codec not in FIXED_RATE:
         command += ["-b:a", f"{int(level)}k"]
+    if rate:
+        command += ["-ar", str(int(rate)), "-ac", "1"]
     return command + [str(encoded)]
 
 
 @register("codec")
-def transcode(signal, sr, level, codec="mp3"):
+def transcode(signal, sr, level, codec="mp3", rate=None):
     if codec not in ENCODER:
         raise ValueError(f"unsupported codec '{codec}'")
     if FFMPEG is None:
@@ -45,7 +47,7 @@ def transcode(signal, sr, level, codec="mp3"):
         encoded = Path(directory) / f"enc.{CONTAINER[codec]}"
         decoded = Path(directory) / "out.wav"
         save_audio(source, signal, sr)
-        _run(_encode_command(source, encoded, codec, level))
+        _run(_encode_command(source, encoded, codec, level, rate))
         _run([FFMPEG, "-y", "-i", str(encoded), "-ar", str(sr), "-ac", "1", str(decoded)])
         out, _ = load_audio(decoded, sr)
     out = _match_length(out, len(signal))

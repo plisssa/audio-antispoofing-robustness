@@ -14,16 +14,8 @@ fi
 printf '%s\n' "$COMMIT" > REVISION
 echo "REVISION = $COMMIT"
 
-rsync -az --info=stats1 \
-    --exclude '.git' \
-    --exclude '.venv' \
-    --exclude 'data' \
-    --exclude 'runs' \
-    --exclude 'third_party' \
-    --exclude '__pycache__' \
-    --exclude '*.egg-info' \
-    -e ssh \
-    ./ "$HOST:$REMOTE/"
+rsync -az --info=stats1 --exclude '__pycache__' --exclude '*.egg-info' \
+    src configs scripts tests analysis REVISION \
+    "$HOST:$REMOTE/"
 
-ssh "$HOST" "cd $REMOTE && chmod +x scripts/*.sh"
 echo "синхронизировано в $HOST:$REMOTE"

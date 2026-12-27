@@ -10,6 +10,7 @@ def stage_defaults():
         "subset": {"manifest": None, "out": None, "n": 800, "seed": 1337, "split": "eval"},
         "merge": {"train_from": None, "eval_from": None, "out": None},
         "verify-dataset": {"manifest": None, "min_duration": 0.3, "expect_total": None, "expect_bona": None, "expect_spoof": None},
+        "verify-model": {"config": "configs/default.yaml", "models": "configs/models.yaml", "manifest": None, "detector": None, "expected_eer": None, "tolerance": 0.05},
         "run": {"config": "configs/default.yaml", "models": "configs/models.yaml", "manifest": None, "detector": None, "run_dir": None},
         "sweep": {"config": "configs/default.yaml", "models": "configs/models.yaml", "distortions": "configs/distortions.yaml", "manifest": None, "detector": None, "only": None, "clusters": 6, "run_dir": None},
         "attack": {"config": "configs/default.yaml", "models": "configs/models.yaml", "attacks": "configs/attacks.yaml", "manifest": None, "detector": "torch_reference", "only": None, "budget": "snr", "transfer": None, "defences": None, "run_dir": None},

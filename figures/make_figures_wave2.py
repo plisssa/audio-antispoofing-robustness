@@ -40,7 +40,7 @@ POOL = ["reference_lfcc_logreg", "rawnet2", "aasist", "spectra_aasist3", "aasist
         "xlsr_mamba", "nes2net", "nes2net_v2", "xlsr_linear", "wavlm_linear"]
 MATRIX = ["aasist", "rawnet2", "aasist3_kan", "spectra_aasist3", "ssl_aasist", "xlsr_mamba", "nes2net_v2",
           "xlsr_linear", "nes2net", "wavlm_linear"]
-GROUPS = [["ssl_aasist", "xlsr_mamba", "nes2net_v2", "xlsr_linear"], ["nes2net", "wavlm_linear"]]
+GROUPS = [["spectra_aasist3", "ssl_aasist", "xlsr_mamba", "nes2net_v2", "xlsr_linear"], ["nes2net", "wavlm_linear"]]
 DOMS = ["asvspoof2019_la", "asvspoof2021_la", "in_the_wild"]
 DOM_LABEL = ["ASVspoof\n2019 LA", "ASVspoof\n2021 LA", "In-the-Wild"]
 STRONG = ["pgd_restarts", "pgd_margin", "pgd_warm"]
@@ -76,8 +76,7 @@ def arrow(ax, start, end, color="#555555", style="-|>", dashed=False):
 
 
 def pgd_transfer(source, victim, level, dataset="asvspoof2019_la"):
-    group = "runs_spectrafix" if source == "spectra_aasist3" else "runs"
-    rows = transfer[(transfer.run_group == group) & transfer.run.str.endswith("_attack_matrix")
+    rows = transfer[transfer.run.str.endswith("_attack_matrix") & (transfer.run != "spectra_aasist3_asv19_attack_matrix")
                     & (transfer.dataset == dataset) & (transfer.source_model == source)
                     & (transfer.transfer_model == victim) & (transfer.distortion_type == "pgd")
                     & (transfer.level == level)]
@@ -117,7 +116,7 @@ def coverage():
     families = {
         "базовые искажения": {"noise", "chirp", "reverb", "bandpass", "gain", "codec", "transcode_identity", "transmission"},
         "EnCodec": {"neural_encodec"},
-        "телефония": {"telephony_g711a", "telephony_g711u", "telephony_g722"},
+        "телефония": {"telephony_g711a_8k", "telephony_g711u_8k", "telephony_g722"},
         "реальные корпуса": {"real_noise", "real_bird", "real_rir"},
         "отмывание": {"laundering"},
         "ведущая тишина": {"trim_lead", "pad_lead", "lead_energy"},
@@ -131,16 +130,16 @@ def coverage():
         for column, members in families.items():
             if dataset in grid and model in grid[dataset].index and kinds & members:
                 grid[dataset].loc[model, column] = 1
-    adversarial = attack[attack.distortion_type.isin(["fgsm", "pgd"]) & attack.run_group.isin(["runs", "runs_fine", "runs_spectrafix"])]
+    adversarial = attack[attack.distortion_type.isin(["fgsm", "pgd"]) & attack.run_group.isin(["runs", "runs_fine", "runs_spectrafix", "runs_aasist3fix"])]
     for (dataset, model), _ in adversarial.groupby(["dataset", "model_name"]):
         if model in grid[dataset].index:
             grid[dataset].loc[model, "состязательные атаки"] = 1
     for (group, dataset, model), _ in transfer.groupby(["run_group", "dataset", "source_model"]):
         if group == "runs_probes":
             grid[dataset].loc["probes", ["состязательные атаки", "перенос"]] = 1
-        elif group in ("runs", "runs_fine", "runs_spectrafix") and model in grid[dataset].index:
+        elif group in ("runs", "runs_fine", "runs_spectrafix", "runs_aasist3fix") and model in grid[dataset].index:
             grid[dataset].loc[model, "перенос"] = 1
-    for model in attack[(attack.run_group == "runs_strength") & attack.distortion_type.isin(STRONG)].model_name.unique():
+    for model in attack[attack.run_group.isin(["runs_strength", "runs_aasist3fix"]) & attack.distortion_type.isin(STRONG)].model_name.unique():
         grid["asvspoof2019_la"].loc[model, "сильная атака"] = 1
     for model in defence.model_name.unique():
         grid["asvspoof2019_la"].loc[model, "защиты"] = 1
@@ -287,9 +286,9 @@ def fig_thresholds():
              "xlsr_linear", "wavlm_linear"]
     levels = [70.0, 65.0, 60.0, 55.0, 50.0, 45.0]
     fine = attack[(attack.dataset == "asvspoof2019_la") & (attack.distortion_type == "pgd") & attack.level.isin(levels)]
-    fine = pd.concat([fine[(fine.run_group == "runs_fine") & (fine.model_name != "spectra_aasist3")],
-                      fine[fine.run_group == "runs_spectrafix"]])
-    strong = attack[attack.run_group.str.match(r"^runs_(strength|diag|warm|thr)(_|$)") & (attack.dataset == "asvspoof2019_la") & attack.distortion_type.isin(STRONG)
+    fine = fine[(fine.run_group.eq("runs_fine") & fine.model_name.ne("spectra_aasist3")) | fine.run_group.eq("runs_spectrafix")
+                | fine.run.eq("aasist3_asv19_attack_fine")]
+    strong = attack[attack.run_group.str.match(r"^runs_(strength|diag|warm|thr|aasist3fix)(_|$)") & (attack.dataset == "asvspoof2019_la") & attack.distortion_type.isin(STRONG)
                     & attack.level.isin(levels)]
     pesq = perceptual[perceptual.kind == "attack"].groupby("level").pesq_wb.median()
     panels = [(asr_lines(fine), "PGD из 10 шагов (800 записей на класс)"),

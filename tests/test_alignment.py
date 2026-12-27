@@ -58,11 +58,13 @@ def test_pair_alignment_respects_short_signal_support():
     assert (summary["cosine_mean"] > 0.999).all()
 
 
-def test_spectra_preemphasis_moved_into_forward_pass():
+@pytest.mark.parametrize("name", ["spectra_aasist3", "aasist3"])
+def test_preemphasis_is_part_of_the_forward_pass(name):
     torch = pytest.importorskip("torch")
-    from adfd.models.spectra_aasist3 import SpectraAASIST3Detector
+    from adfd.models.base import build_detector
 
-    detector = SpectraAASIST3Detector(crop=4000)
+    detector = build_detector(name, crop=4000)
+    assert detector.preemphasis == 0.97
     rng = np.random.default_rng(5)
     signal = (0.1 * rng.standard_normal(5000)).astype(np.float32)
     prepared = detector.prepare(signal)

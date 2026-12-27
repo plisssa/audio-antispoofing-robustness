@@ -10,10 +10,11 @@ class AASIST3Detector(RawWaveformTorchDetector):
     name = "aasist3_kan"
     version = "MTUCI/AASIST3"
 
-    def __init__(self, sample_rate=16000, repo_path=None, repo="MTUCI/AASIST3", w2v_cache_dir=None, device=None, spoof_index=1, crop=64600):
+    def __init__(self, sample_rate=16000, repo_path=None, repo="MTUCI/AASIST3", w2v_cache_dir=None, device=None, spoof_index=1, crop=64600, preemphasis=0.97):
         super().__init__(sample_rate=sample_rate, repo_path=repo_path, checkpoint=repo, device=device, spoof_index=spoof_index, crop=crop)
         self.repo = repo
         self.w2v_cache_dir = w2v_cache_dir
+        self.preemphasis = preemphasis
 
     def available(self):
         try:
@@ -41,7 +42,12 @@ class AASIST3Detector(RawWaveformTorchDetector):
         self.model = aasist3.from_pretrained(self.repo, **kwargs).to(self.device).eval()
         return self
 
+    def logits_tensor(self, x):
+        if self.preemphasis:
+            x = self.torch.cat([x[:, :1], x[:, 1:] - self.preemphasis * x[:, :-1]], dim=1)
+        return super().logits_tensor(x)
+
     def metadata(self):
         data = super().metadata()
-        data.update({"name": self.name, "version": self.version, "repo": self.repo, "checkpoint": self.repo, "crop": self.crop})
+        data.update({"name": self.name, "version": self.version, "repo": self.repo, "checkpoint": self.repo, "crop": self.crop, "preemphasis": self.preemphasis})
         return data

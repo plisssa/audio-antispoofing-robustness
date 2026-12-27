@@ -80,6 +80,26 @@ telephony_g711u:
   options:
     codec: g711u
 
+telephony_g711a_8k:
+  kind: codec
+  family: channel_telephony
+  param: bitrate_kbps
+  severity_sign: -1.0
+  levels: [64]
+  options:
+    codec: g711a
+    rate: 8000
+
+telephony_g711u_8k:
+  kind: codec
+  family: channel_telephony
+  param: bitrate_kbps
+  severity_sign: -1.0
+  levels: [64]
+  options:
+    codec: g711u
+    rate: 8000
+
 telephony_g722:
   kind: codec
   family: channel_telephony

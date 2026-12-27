@@ -1,0 +1,15 @@
+runs: runs_g711
+
+stages:
+  - name: g711_asv19
+    type: sweep
+    optional: true
+    params: {detector: [reference, aasist, spectra_aasist3, rawnet2, ssl_aasist, xlsr_mamba, nes2net, xlsr_linear, wavlm_linear, nes2net_v2], manifest: data/reference/native.csv, distortions: configs/distortions_full.yaml, only: [telephony_g711a_8k, telephony_g711u_8k], run_dir: runs_g711/pipeline/g711_asv19_sweep}
+  - name: g711_itw
+    type: sweep
+    optional: true
+    params: {detector: [reference, aasist, spectra_aasist3, rawnet2, ssl_aasist, xlsr_mamba, nes2net, xlsr_linear, wavlm_linear, nes2net_v2], manifest: data/reference/crossdomain.csv, distortions: configs/distortions_full.yaml, only: [telephony_g711a_8k, telephony_g711u_8k], run_dir: runs_g711/pipeline/g711_itw_sweep}
+  - name: g711_asv21
+    type: sweep
+    optional: true
+    params: {detector: [reference, aasist, spectra_aasist3, rawnet2, ssl_aasist, xlsr_mamba, nes2net, xlsr_linear, wavlm_linear, nes2net_v2], manifest: data/reference/crossdomain21.csv, distortions: configs/distortions_full.yaml, only: [telephony_g711a_8k, telephony_g711u_8k], run_dir: runs_g711/pipeline/g711_asv21_sweep}

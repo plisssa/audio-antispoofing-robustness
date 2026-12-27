@@ -43,3 +43,23 @@ def test_codec_applied():
     out, strength = apply_distortion("codec", signal, 16000, 32, {"codec": "mp3"})
     assert strength["applied"]
     assert out.shape == signal.shape
+
+
+def high_band_share(signal, sr=16000, edge_hz=4300):
+    spectrum = np.abs(np.fft.rfft(signal)) ** 2
+    return spectrum[np.fft.rfftfreq(len(signal), 1 / sr) > edge_hz].sum() / spectrum.sum()
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not available")
+@pytest.mark.parametrize("codec", ["g711a", "g711u"])
+def test_g711_at_8_khz_removes_the_upper_band(codec):
+    signal = (0.1 * np.random.default_rng(3).standard_normal(16000)).astype(np.float32)
+    wide, _ = apply_distortion("codec", signal, 16000, 64, {"codec": codec})
+    narrow, strength = apply_distortion("codec", signal, 16000, 64, {"codec": codec, "rate": 8000})
+    assert strength["applied"]
+    assert narrow.shape == signal.shape
+    assert high_band_share(wide) > 0.4
+    assert high_band_share(narrow) < 0.001
+    voice = make_signal()
+    decoded, _ = apply_distortion("codec", voice, 16000, 64, {"codec": codec, "rate": 8000})
+    assert np.corrcoef(voice, decoded)[0, 1] > 0.99

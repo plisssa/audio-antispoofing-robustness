@@ -46,6 +46,17 @@ def eer(scores, labels):
     return equal_error_rate(scores, labels)[0]
 
 
+def without_replaced(table):
+    groups = set(table["run_group"])
+    models = [column for column in ("model_name", "source_model", "transfer_model", "source", "victim") if column in table]
+    if "runs_aasist3fix" in groups and models:
+        aasist3 = table[models].eq("aasist3_kan").any(axis=1)
+        table = table[aasist3 == table["run_group"].eq("runs_aasist3fix")]
+    if "runs_g711" in groups and "distortion_type" in table:
+        table = table[~table["distortion_type"].isin(["telephony_g711a", "telephony_g711u"])]
+    return table
+
+
 tables = {name: [] for name in ["attack", "transfer", "defence", "sweep", "clean", "alignment", "gradcheck", "perceptual", "asv5_per_attack"]}
 sources = {
     "attack": "attack_aggregate.csv",
@@ -96,6 +107,6 @@ for group, run in run_dirs():
 
 for name, frames in tables.items():
     if frames:
-        table = pd.concat(frames, ignore_index=True)
+        table = without_replaced(pd.concat(frames, ignore_index=True))
         table.to_csv(out / f"{name}.csv", index=False)
         print(f"{name}: {len(table)} rows")
