@@ -13,14 +13,14 @@ def stage_defaults():
         "verify-model": {"config": "configs/default.yaml", "models": "configs/models.yaml", "manifest": None, "detector": None, "expected_eer": None, "tolerance": 0.05},
         "run": {"config": "configs/default.yaml", "models": "configs/models.yaml", "manifest": None, "detector": None, "run_dir": None},
         "sweep": {"config": "configs/default.yaml", "models": "configs/models.yaml", "distortions": "configs/distortions.yaml", "manifest": None, "detector": None, "only": None, "clusters": 6, "run_dir": None},
-        "attack": {"config": "configs/default.yaml", "models": "configs/models.yaml", "attacks": "configs/attacks.yaml", "manifest": None, "detector": "torch_reference", "only": None, "budget": "snr", "transfer": None, "defences": None, "run_dir": None},
+        "attack": {"config": "configs/default.yaml", "models": "configs/models.yaml", "attacks": "configs/attacks/default.yaml", "manifest": None, "detector": "torch_reference", "only": None, "budget": "snr", "transfer": None, "defences": None, "run_dir": None},
         "combine": {"error_table": [], "out": "runs/combined", "clusters": 6, "seed": 1337},
         "inverse": {"error_table": [], "out": "runs/inverse", "seed": 1337},
         "eda": {"error_table": [], "out": "runs/eda", "seed": 1337},
         "align": {"config": "configs/default.yaml", "models": "configs/models.yaml", "manifest": None, "detector": None, "n": 300, "seed": 1337, "run_dir": None},
         "gradcheck": {"config": "configs/default.yaml", "models": "configs/models.yaml", "manifest": None, "detector": None, "n": 40, "seed": 1337, "fine_snr": 80.0, "attack_snr": 50.0, "directions": 8, "trajectory_files": 10, "trajectory_snr": 45.0, "trajectory_steps": 100, "run_dir": None},
         "perceptual": {"config": "configs/default.yaml", "models": "configs/models.yaml", "manifest": None, "detector": None, "attacks": None, "n": 40, "seed": 1337, "save_n": 4, "run_dir": None},
-        "report": {"pipeline": "configs/pipeline.yaml", "out": "runs/pipeline/report"},
+        "report": {"pipeline": "configs/pipelines/main.yaml", "out": "runs/pipeline/report"},
     }
 
 

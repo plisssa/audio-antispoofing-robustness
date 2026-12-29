@@ -4,8 +4,8 @@
 #SBATCH --partition=rocky
 #SBATCH --cpus-per-task=8
 #SBATCH --time=1:00:00
-#SBATCH --output=runs/slurm-%x-%j.log
-#SBATCH --error=runs/slurm-%x-%j.err
+#SBATCH --output=logs/%x-%j.log
+#SBATCH --error=logs/%x-%j.err
 set -euo pipefail
 
 cd "$HOME/adfd-robustness"

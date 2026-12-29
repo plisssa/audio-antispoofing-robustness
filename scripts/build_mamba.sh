@@ -6,8 +6,8 @@
 #SBATCH --gpus=1
 #SBATCH --cpus-per-task=8
 #SBATCH --time=3:00:00
-#SBATCH --output=runs/slurm-%x-%j.log
-#SBATCH --error=runs/slurm-%x-%j.err
+#SBATCH --output=logs/%x-%j.log
+#SBATCH --error=logs/%x-%j.err
 set -uo pipefail
 
 cd "$HOME/adfd-robustness"
@@ -53,4 +53,4 @@ echo "=== проверка ==="
 python -c "import causal_conv1d; print('causal_conv1d OK')" 2>/dev/null || echo "causal_conv1d НЕ импортируется"
 python -c "import mamba_ssm; print('mamba_ssm OK', getattr(mamba_ssm,'__version__','?'))" 2>/dev/null || echo "mamba_ssm НЕ импортируется"
 python -c "import selective_scan_cuda; print('selective_scan_cuda OK')" 2>/dev/null || echo "selective_scan_cuda НЕ импортируется"
-echo "done. если OK — sbatch scripts/slurm_verify_heavy.sh"
+echo "проверка модели: sbatch scripts/slurm_gpu.sh verify-model --detector xlsr_mamba --manifest data/reference/native.csv"

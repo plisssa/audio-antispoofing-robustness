@@ -8,8 +8,8 @@
 #SBATCH --time=24:00:00
 #SBATCH --requeue
 #SBATCH --open-mode=append
-#SBATCH --output=runs/slurm-%x-%j.log
-#SBATCH --error=runs/slurm-%x-%j.err
+#SBATCH --output=logs/%x-%j.log
+#SBATCH --error=logs/%x-%j.err
 set -euo pipefail
 
 cd "$HOME/adfd-robustness"
@@ -21,7 +21,7 @@ export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}:/opt/software/python/envs/tensorflo
 source .venv/bin/activate
 export HF_HUB_OFFLINE=1
 
-PIPELINE="${1:-configs/pipeline.yaml}"
+PIPELINE="${1:-configs/pipelines/main.yaml}"
 shift 1 2>/dev/null || true
 
 python -u -m adfd.cli pipeline --pipeline "$PIPELINE" "$@"

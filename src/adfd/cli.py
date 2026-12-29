@@ -778,7 +778,7 @@ def build_parser():
     attack = subparsers.add_parser("attack")
     attack.add_argument("--config", default="configs/default.yaml")
     attack.add_argument("--models", default="configs/models.yaml")
-    attack.add_argument("--attacks", default="configs/attacks.yaml")
+    attack.add_argument("--attacks", default="configs/attacks/default.yaml")
     attack.add_argument("--manifest", default=None)
     attack.add_argument("--detector", default="torch_reference")
     attack.add_argument("--only", nargs="*", default=None)
@@ -845,18 +845,18 @@ def build_parser():
     perceptual_p.set_defaults(func=cmd_perceptual)
 
     pipeline_p = subparsers.add_parser("pipeline")
-    pipeline_p.add_argument("--pipeline", default="configs/pipeline.yaml")
+    pipeline_p.add_argument("--pipeline", default="configs/pipelines/main.yaml")
     pipeline_p.add_argument("--only", nargs="*", default=None)
     pipeline_p.add_argument("--force", action="store_true")
     pipeline_p.set_defaults(func=cmd_pipeline)
 
     report_p = subparsers.add_parser("report")
-    report_p.add_argument("--pipeline", default="configs/pipeline.yaml")
+    report_p.add_argument("--pipeline", default="configs/pipelines/main.yaml")
     report_p.add_argument("--out", default="runs/pipeline/report")
     report_p.set_defaults(func=cmd_report)
 
     progress_p = subparsers.add_parser("progress")
-    progress_p.add_argument("--pipeline", default="configs/pipeline.yaml")
+    progress_p.add_argument("--pipeline", default="configs/pipelines/main.yaml")
     progress_p.set_defaults(func=cmd_progress)
 
     return parser

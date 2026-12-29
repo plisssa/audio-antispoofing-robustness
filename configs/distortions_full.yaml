@@ -62,24 +62,6 @@ codec:
   options:
     codec: mp3
 
-telephony_g711a:
-  kind: codec
-  family: channel_telephony
-  param: bitrate_kbps
-  severity_sign: -1.0
-  levels: [64]
-  options:
-    codec: g711a
-
-telephony_g711u:
-  kind: codec
-  family: channel_telephony
-  param: bitrate_kbps
-  severity_sign: -1.0
-  levels: [64]
-  options:
-    codec: g711u
-
 telephony_g711a_8k:
   kind: codec
   family: channel_telephony

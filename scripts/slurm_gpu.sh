@@ -8,8 +8,8 @@
 #SBATCH --time=3:00:00
 #SBATCH --requeue
 #SBATCH --open-mode=append
-#SBATCH --output=runs/slurm-%x-%j.log
-#SBATCH --error=runs/slurm-%x-%j.err
+#SBATCH --output=logs/%x-%j.log
+#SBATCH --error=logs/%x-%j.err
 set -euo pipefail
 
 cd "$HOME/adfd-robustness"
@@ -21,9 +21,6 @@ export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}:/opt/software/python/envs/tensorflo
 source .venv/bin/activate
 export HF_HUB_OFFLINE=1
 
-DETECTOR="${1:?usage: slurm_gpu.sh DETECTOR [MANIFEST] [RUNDIR] [extra adfd args]}"
-MANIFEST="${2:-data/in_the_wild/manifest_small.csv}"
-RUNDIR="${3:-runs/${DETECTOR}_run}"
-shift 3 2>/dev/null || true
+[ "$#" -gt 0 ] || { echo "usage: sbatch scripts/slurm_gpu.sh COMMAND [OPTIONS]" >&2; exit 2; }
 
-python -u -m adfd.cli sweep --detector "$DETECTOR" --manifest "$MANIFEST" --run-dir "$RUNDIR" "$@"
+python -u -m adfd.cli "$@"

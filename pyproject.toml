@@ -8,16 +8,17 @@ version = "0.1.0"
 description = "Robustness evaluation framework for audio deepfake detectors"
 requires-python = ">=3.10"
 dependencies = [
-    "numpy",
-    "scipy",
+    "numpy>=1.24",
+    "scipy>=1.10",
     "soundfile",
     "scikit-learn",
-    "pandas",
+    "pandas>=2.0",
     "pyyaml",
 ]
 
 [project.optional-dependencies]
-gpu = ["torch", "torchaudio", "transformers", "huggingface-hub"]
+dev = ["matplotlib>=3.7", "pytest"]
+models = ["torch", "torchaudio", "transformers>=4.30,<5", "huggingface-hub", "encodec", "pesq", "pystoi"]
 
 [project.scripts]
 adfd = "adfd.cli:main"

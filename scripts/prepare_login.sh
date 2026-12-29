@@ -46,21 +46,20 @@ echo "=== 6. cross-domain reference manifests ==="
 adfd merge --train-from data/asvspoof2019_la/train_small.csv --eval-from data/asvspoof2019_la/eval_small.csv --out data/reference/native.csv || warn "reference native merge failed"
 adfd merge --train-from data/asvspoof2019_la/train_small.csv --eval-from data/in_the_wild/manifest_small.csv --out data/reference/crossdomain.csv || warn "reference crossdomain merge failed"
 
-echo "=== 6b. ASVspoof2021 LA (optional, last — never blocks the rest) ==="
+echo "=== 7. ASVspoof 2021 LA ==="
 if [ "${DOWNLOAD_ASV2021:-0}" = "1" ]; then
-    bash scripts/download_asvspoof2021.sh LA data/raw/asvspoof2021_la || warn "ASVspoof2021 LA download failed (optional)"
+    bash scripts/download_asvspoof2021.sh LA data/raw/asvspoof2021_la || warn "ASVspoof2021 LA download failed"
     if [ -d data/raw/asvspoof2021_la/ASVspoof2021_LA_eval ]; then
         [ -f data/asvspoof2021_la/eval.csv ] || adfd manifest --dataset asvspoof2021_la --root data/raw/asvspoof2021_la --out data/asvspoof2021_la/eval.csv || warn "ASV2021 manifest not built"
         [ -f data/asvspoof2021_la/eval.csv ] && { adfd subset --manifest data/asvspoof2021_la/eval.csv --out data/asvspoof2021_la/eval_small.csv --n 800 || warn "ASV2021 subset failed"; }
     fi
 else
-    echo "  skipped (set DOWNLOAD_ASV2021=1 to fetch — it is a bonus 3rd domain)"
+    echo "  skipped, set DOWNLOAD_ASV2021=1 to download it"
 fi
 
-echo "=== 7. summary ==="
+echo "=== 8. summary ==="
 for corpus in data/corpora/musan_noise data/corpora/esc50_birds data/corpora/rirs; do
     echo "  $corpus: $(find -L "$corpus" -type f 2>/dev/null | wc -l | tr -d ' ') files"
 done
-echo "  (model loading is verified inside the pipeline job, not here — login node kills heavy processes)"
 
-echo "done. launch: sbatch scripts/slurm_pipeline.sh   |   watch: ./.venv/bin/adfd progress"
+echo "done. next: python scripts/submit_pipeline.py configs/pipelines/main.yaml"

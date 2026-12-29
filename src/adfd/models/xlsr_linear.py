@@ -2,7 +2,6 @@ import numpy as np
 
 from ..audio.io import load_audio
 from .base import Detector, logits_to_spoof_probability, register_detector
-from .xlsr_hf import HF_MODEL_ID
 
 
 @register_detector("xlsr_linear")
@@ -12,7 +11,7 @@ class XLSRLinearDetector(Detector):
     trainable = True
     differentiable = True
     spoof_index = 1
-    default_model_id = HF_MODEL_ID
+    default_model_id = "facebook/wav2vec2-xls-r-300m"
 
     def __init__(self, sample_rate=16000, crop=64600, device=None, epochs=40, batch_size=32,
                  feature_batch=8, lr=1e-3, seed=1337, model_id=None, head="linear", hidden=256,

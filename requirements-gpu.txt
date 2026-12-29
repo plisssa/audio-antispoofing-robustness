@@ -1,6 +1,0 @@
-torch
-torchaudio
-transformers
-huggingface-hub
-encodec
-matplotlib

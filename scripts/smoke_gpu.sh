@@ -6,8 +6,8 @@
 #SBATCH --gpus=1
 #SBATCH --cpus-per-task=4
 #SBATCH --time=0:15:00
-#SBATCH --output=runs/slurm-%x-%j.log
-#SBATCH --error=runs/slurm-%x-%j.err
+#SBATCH --output=logs/%x-%j.log
+#SBATCH --error=logs/%x-%j.err
 set -uo pipefail
 
 cd "$HOME/adfd-robustness"

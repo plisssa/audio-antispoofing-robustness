@@ -6,7 +6,7 @@ PYTORCH_ENV="${PYTORCH_ENV:-/opt/software/python/envs/pytorch2_4}"
 [ -x "$PYTORCH_ENV/bin/python" ] || { echo "base python env missing: $PYTORCH_ENV" >&2; exit 1; }
 export PATH="$PYTORCH_ENV/bin:$PATH"
 
-mkdir -p runs data
+mkdir -p data logs
 
 "$PYTORCH_ENV/bin/python" -m venv --system-site-packages .venv
 ./.venv/bin/python -m pip install --upgrade pip

@@ -14,7 +14,7 @@ fi
 printf '%s\n' "$COMMIT" > REVISION
 echo "REVISION = $COMMIT"
 
-rsync -az --info=stats1 --exclude '__pycache__' --exclude '*.egg-info' \
+rsync -az --info=stats1 --rsync-path="mkdir -p $REMOTE/logs && rsync" --exclude '__pycache__' --exclude '*.egg-info' \
     src configs scripts tests analysis REVISION \
     "$HOST:$REMOTE/"
 

@@ -2,7 +2,7 @@ PY=./.venv/bin/python
 ADFD=./.venv/bin/adfd
 
 install:
-	$(PY) -m pip install -e .
+	$(PY) -m pip install -e ".[dev]"
 
 bootstrap:
 	$(ADFD) bootstrap --n 120
