@@ -14,7 +14,7 @@
 - `results/degradation_grid_ci.csv` — сетка деградации ΔEER первой волны с 95 % ДИ.
 - `results/wave2/` — сводные таблицы второй волны (сентябрь 2026), см. ниже.
 - `analysis/` — воспроизведение ключевых чисел статьи из сводных таблиц.
-- `figures/` — генерация рисунков статьи.
+- `figures/` — скрипты, которые строят рисунки; `figures/article/` — готовые рисунки статьи.
 - `docs/` — блок-схемы методики и конвейера.
 
 ## Установка
@@ -95,6 +95,33 @@ ASVspoof 2019 LA, ASVspoof 2021 LA, In-the-Wild, ASVspoof 5 (оценочная 
 Таблицы первой волны (`results/report/`, `results/degradation_grid_ci.csv`) не пересчитывались:
 AASIST3 в них без предыскажения, G.711 на 16 кГц.
 
+## Рисунки статьи
+
+Готовые файлы лежат в `figures/article/`: PNG 300 точек на дюйм и PDF с векторной графикой
+(рисунок 1 — только PNG).
+
+![Схема эксперимента](figures/article/fig03_design.png)
+
+![Перенос возмущения PGD между детекторами](figures/article/fig13_transfer_matrix.png)
+
+| Рисунок | Содержание | Файл |
+|---|---|---|
+| 1 | спектрограммы исходного и искажённых сигналов | [fig01_spectrogram](figures/article/fig01_spectrogram.png) |
+| 2 | пара детекторов с общим исходным чекпойнтом | [fig02_pair](figures/article/fig02_pair.png) |
+| 3 | схема эксперимента и обозначения моделей | [fig03_design](figures/article/fig03_design.png) |
+| 4 | ΔEER при розовом шуме и реверберации | [fig04_noise_reverb](figures/article/fig04_noise_reverb.png) |
+| 5 | наибольший ΔEER по видам искажений | [fig05_worst_by_type](figures/article/fig05_worst_by_type.png) |
+| 6 | наибольший ΔEER по всем искажениям с 95 % ДИ | [fig06_worst_overall](figures/article/fig06_worst_overall.png) |
+| 7 | ΔEER после EnCodec при разном битрейте | [fig07_encodec](figures/article/fig07_encodec.png) |
+| 8 | синтетические и записанные искажения | [fig08_synthetic_recorded](figures/article/fig08_synthetic_recorded.png) |
+| 9 | качество на трёх корпусах | [fig09_dataset_shift](figures/article/fig09_dataset_shift.png) |
+| 10 | атака PGD и шум при равном отношении сигнал/шум | [fig10_attack_noise](figures/article/fig10_attack_noise.png) |
+| 11 | доля успеха атаки и пороги устойчивости | [fig11_thresholds](figures/article/fig11_thresholds.png) |
+| 12 | EER и Cllr на In-the-Wild | [fig12_calibration](figures/article/fig12_calibration.png) |
+| 13 | матрица переноса PGD между детекторами | [fig13_transfer_matrix](figures/article/fig13_transfer_matrix.png) |
+| 14 | перенос при разной силе возмущения | [fig14_transfer_levels](figures/article/fig14_transfer_levels.png) |
+| C1 | состав измерений по моделям и корпусам | [figC1_coverage](figures/article/figC1_coverage.png) |
+
 ## Воспроизведение
 
 ```
@@ -102,10 +129,11 @@ python analysis/verify_stats.py --report results/report
 python analysis/verify_wave2.py --results results/wave2
 python figures/make_figures.py --results results/report --out figures/out
 python figures/make_figures_wave2.py --results results/wave2 --out figures/out/wave2
-python figures/make_figures_article.py --results results/wave2 --out figures/out/article
+python figures/make_figures_article.py --results results/wave2 --out figures/article
 ```
 
-`make_figures_article.py` строит рисунки 2–14 и C1 статьи.
+`make_figures_article.py` строит рисунки 2–14 и C1 статьи. Спектрограммы рисунка 1 рассчитаны скриптом
+`make_spectrogram.py` (нужны eSpeak NG и ffmpeg), оси и подписи затем оформлены в стиле остальных рисунков.
 
 `verify_wave2.py` пересчитывает по таблицам `results/wave2` оценки, приведённые в статье:
 

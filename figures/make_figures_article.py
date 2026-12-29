@@ -10,12 +10,12 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap
 from matplotlib.lines import Line2D
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Patch, Rectangle
+from matplotlib.patches import FancyArrowPatch, Patch, Polygon, Rectangle
 from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter, NullLocator
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--results", default="results/wave2")
-parser.add_argument("--out", default="figures/out/article")
+parser.add_argument("--out", default="figures/article")
 parser.add_argument("--only", nargs="*", default=None)
 args = parser.parse_args()
 
@@ -81,9 +81,17 @@ def plain(value, _=None):
     return f"{round(value, 6):g}".replace(".", ",").replace("-", "−")
 
 
+FILES = {
+    "pair": "fig02_pair", "design": "fig03_design", "curves": "fig04_noise_reverb", "heat": "fig05_worst_by_type", "forest": "fig06_worst_overall",
+    "encodec": "fig07_encodec", "real": "fig08_synthetic_recorded", "shift": "fig09_dataset_shift", "noise": "fig10_attack_noise", "thr": "fig11_thresholds",
+    "calib": "fig12_calibration", "matrix": "fig13_transfer_matrix", "levels": "fig14_transfer_levels", "coverage": "figC1_coverage",
+}
+
+
 def save(fig, name):
-    fig.savefig(os.path.join(args.out, f"{name}.png"), bbox_inches="tight", pad_inches=0.04, facecolor="white")
-    fig.savefig(os.path.join(args.out, f"{name}.pdf"), bbox_inches="tight", pad_inches=0.04, facecolor="white")
+    path = os.path.join(args.out, FILES[name])
+    fig.savefig(f"{path}.png", bbox_inches="tight", pad_inches=0.04, facecolor="white")
+    fig.savefig(f"{path}.pdf", bbox_inches="tight", pad_inches=0.04, facecolor="white", metadata={"CreationDate": None})
     plt.close(fig)
 
 
@@ -449,68 +457,126 @@ def fig_levels():
     save(fig, "levels")
 
 
-def box(ax, x, y, w, h, text, face="white", edge="#9c9c9c", size=8, bold=False, align="center"):
-    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.06", facecolor=face, edgecolor=edge, linewidth=0.9))
-    ax.text(x + w / 2 if align == "center" else x + 0.1, y + h / 2, text, ha=align, va="center", fontsize=size, fontweight="bold" if bold else "normal", linespacing=1.3)
+def plate(ax, x, y, w, h, color, text="", ink=INK, bold=False, size=8):
+    ax.add_patch(Rectangle((x, y), w, h, facecolor=color, edgecolor="none", linewidth=0))
+    if text:
+        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", color=ink, fontsize=size, fontweight="bold" if bold else "normal", linespacing=1.3)
 
 
-def arrow(ax, start, end, color="#666666", dashed=False, bend=0.0):
-    ax.add_patch(FancyArrowPatch(start, end, arrowstyle="-|>", mutation_scale=9, color=color, linewidth=1.1, shrinkA=0, shrinkB=0,
-                                 linestyle=(0, (4, 2)) if dashed else "-", connectionstyle=f"arc3,rad={bend}"))
+def arrow(ax, start, end, color=MUTED, width=1.0):
+    ax.add_patch(FancyArrowPatch(start, end, arrowstyle="-|>", mutation_scale=8, color=color, linewidth=width, shrinkA=0, shrinkB=0, joinstyle="miter", capstyle="butt"))
 
 
-def fig_pair():
-    fig, ax = plt.subplots(figsize=(WIDTH, 2.75))
-    ax.set_xlim(0, 13)
-    ax.set_ylim(0, 5.5)
+def canvas(height):
+    fig, ax = plt.subplots(figsize=(WIDTH, height))
+    fig.subplots_adjust(0, 0, 1, 1)
+    ax.set_xlim(0, WIDTH)
+    ax.set_ylim(0, height)
     ax.axis("off")
-    blue, tint, red = HUE["xlsr"], "#e8f2fd", "#dc3c3d"
-    box(ax, 0.05, 2.25, 2.25, 1.0, "Чекпойнт\nXLS-R 300M", tint, blue, bold=True)
-    for y, encoder, head, name in ((4.0, "Энкодер,\nдообучен", "Надстройка\nAASIST", "Оценка\nSSL-AASIST"), (0.5, "Энкодер,\nдообучен", "Надстройка\nMamba", "Оценка\nXLSR-Mamba")):
-        box(ax, 4.55, y, 1.9, 1.0, encoder, tint, blue)
-        box(ax, 7.25, y, 1.9, 1.0, head)
-        box(ax, 9.95, y, 2.0, 1.0, name)
-        arrow(ax, (6.45, y + 0.5), (7.25, y + 0.5))
-        arrow(ax, (9.15, y + 0.5), (9.95, y + 0.5))
-    arrow(ax, (1.2, 3.25), (4.55, 4.75), blue, bend=-0.22)
-    arrow(ax, (1.2, 2.25), (4.55, 0.75), blue, bend=0.22)
-    box(ax, 5.55, 2.35, 3.0, 0.8, "Возмущение δ", "#fdecec", red)
-    arrow(ax, (10.95, 4.0), (8.55, 2.95), red, dashed=True, bend=-0.18)
-    ax.text(10.35, 3.02, "градиент функции\nпотерь источника", ha="left", va="center", fontsize=7.5)
-    arrow(ax, (5.55, 2.6), (4.9, 1.5), red, bend=0.2)
-    ax.text(4.78, 2.1, "x + δ", ha="right", va="center", fontsize=8)
-    ax.text(12.1, 4.5, "источник", ha="left", va="center", fontsize=7.5, color=MUTED)
-    ax.text(12.1, 1.0, "жертва", ha="left", va="center", fontsize=7.5, color=MUTED)
+    return fig, ax
+
+
+def wave(points=420):
+    t = np.linspace(0, 1, points)
+    envelope = np.sin(np.pi * t) ** 0.8 * (0.55 + 0.45 * np.sin(2 * np.pi * 2.6 * t + 0.6) ** 2)
+    clean = envelope * (0.6 * np.sin(2 * np.pi * 17 * t) + 0.4 * np.sin(2 * np.pi * 29 * t + 1.1))
+    ripple = 0.16 * np.sin(2 * np.pi * 61 * t + 0.4) + 0.12 * np.sin(2 * np.pi * 83 * t)
+    return t, clean, ripple
+
+
+@plt.rc_context({"mathtext.fontset": "custom"})
+def fig_pair():
+    fig, ax = canvas(2.5)
+    blue, pale, grey, red = HUE["xlsr"], "#dcebfc", "#ebebeb", "#dc3c3d"
+    top, low, height = 1.52, 0.12, 0.5
+    left, encoder, head = 1.62, 1.9, 1.3
+    plate(ax, left, low + height, encoder, top - low - height, pale)
+    center, half = left + encoder / 2, (low + height + top) / 2
+    ax.text(center, half, "Общий чекпойнт\nXLS-R 300M", ha="center", va="center", fontsize=8, fontweight="bold", linespacing=1.35)
+    arrow(ax, (center, half + 0.2), (center, top - 0.03), color=blue)
+    arrow(ax, (center, half - 0.2), (center, low + height + 0.03), color=blue)
+    t, clean, ripple = wave()
+    for y, name, role, title in ((top, "SSL-AASIST", "источник", "Надстройка\nAASIST"), (low, "XLSR-Mamba", "жертва", "Надстройка\nMamba")):
+        middle = y + height / 2
+        plate(ax, left, y, encoder, height, blue, "Энкодер, дообучен", "white", True)
+        plate(ax, left + encoder + 0.04, y, head, height, grey, title)
+        arrow(ax, (1.28, middle), (left - 0.05, middle))
+        arrow(ax, (left + encoder + head + 0.09, middle), (left + encoder + head + 0.36, middle))
+        ax.text(left + encoder + head + 0.43, middle, "оценка", ha="left", va="center")
+        ax.text(5.82, middle + 0.075, name, ha="left", va="center", fontweight="bold", fontsize=7.5)
+        ax.text(5.82, middle - 0.085, role, ha="left", va="center", fontsize=7.5, color=MUTED)
+        if y == low:
+            ax.plot(0.4 + 0.82 * t, middle + 0.21 * (clean + ripple), color=red, linewidth=0.55)
+        ax.plot(0.4 + 0.82 * t, middle + 0.21 * clean, color=INK, linewidth=0.7)
+    ax.text(0.33, top + height / 2, r"$x$", ha="right", va="center", fontsize=9)
+    ax.text(0.33, low + height / 2, r"$x + \mathrm{\delta}$", ha="right", va="center", fontsize=9)
+    route, start, end = top + height + 0.17, left + encoder + head + 0.64, 0.81
+    ax.plot([end - 0.008, start, start], [route, route, top + height / 2 + 0.1], color=red, linewidth=1.2, linestyle=(0, (4, 2)), dash_joinstyle="miter")
+    arrow(ax, (end, route + 0.008), (end, top + height - 0.03), color=red, width=1.2)
+    ax.text(left + (encoder + head) / 2, route + 0.06, "градиент функции потерь источника", ha="center", va="bottom", fontsize=7.5)
+    arrow(ax, (end, top + 0.02), (end, low + height - 0.02), color=red, width=1.2)
+    ax.text(end - 0.07, half, "возмущение δ", ha="right", va="center", fontsize=8)
     save(fig, "pair")
 
 
+@plt.rc_context({"mathtext.fontset": "custom"})
 def fig_design():
-    cllr = r"$C_{\mathrm{llr}}$, min$C_{\mathrm{llr}}$, minDCF"
-    rows = [
-        ("Корпуса, записей на класс", [("ASVspoof 2019 LA\n4000, 800 или 100", 1, None), ("ASVspoof 2021 LA\n4000 или 800", 1, None), ("In-the-Wild\n4000 или 800", 1, None),
-                                       ("ASVspoof 5: 6000 подлинных,\n1500 на способ подделки", 1.35, None)]),
-        ("Воздействия", [("Искажения:\nшум, реверберация,\nфильтр, сжатие", 1, None), ("Атаки FGSM и PGD,\nпроверка силы\nатаки", 1, None), ("Атаки без градиента:\nSPSA, Square\nAttack", 1.05, None),
-                         ("Перенос\nвозмущений", 0.75, None), ("Преобразования\nвхода как защита", 0.9, None)]),
-        ("Детекторы и происхождение энкодера", [("Без предобученного:\nLFCC-LR, RawNet2,\nAASIST, AASIST (B02)", 1.15, "none"), ("XLS-R 300M: SSL-AASIST,\nXLSR-Mamba, Nes2Net-X,\nSpectra-AASIST3, зонд", 1.42, "xlsr"),
-                                               ("WavLM-large:\nNes2Net, зонд", 0.78, "wavlm"), ("XLSR-53:\nAASIST3", 0.58, "xlsr53"), ("Другие энкодеры:\nшесть зондов", 0.98, None)]),
-        ("Метрики", [("EER, ΔEER\nс доверительным\nинтервалом", 0.95, None), (cllr, 1.15, None), ("Доля успеха\nатаки", 0.75, None), ("Согласованность\nградиентов", 0.95, None), ("PESQ, STOI", 0.7, None)]),
+    fig, ax = canvas(2.8)
+    top, bar, line, step, gap = 2.78, 0.31, 0.142, 0.158, 0.1
+    columns = [("Корпуса", 1.3), ("Воздействия", 1.5), ("Детекторы", 2.16), ("Метрики", 1.36)]
+    lefts, x, tip = [], 0.0, 0.1
+    for name, width in columns:
+        last = name == columns[-1][0]
+        notch, inset = (tip, 0.12) if lefts else (0, 0.08)
+        shape = [(x, top), (x + width, top), (x + width + (0 if last else tip), top - bar / 2), (x + width, top - bar), (x, top - bar), (x + notch, top - bar / 2)]
+        ax.add_patch(Polygon(shape, closed=True, facecolor="#ebebeb", edgecolor="none"))
+        ax.text(x + inset, top - bar / 2, name, ha="left", va="center", fontweight="bold", fontsize=8.5)
+        lefts.append(x + inset)
+        x += width + 0.06
+    start = top - bar - 0.17
+
+    def entries(left, width, items):
+        y = start
+        for index, (title, details) in enumerate(items):
+            if index:
+                ax.plot([left, left + width - 0.16], [y + line / 2 + gap / 2 + 0.035] * 2, color="#d4d4d4", linewidth=0.6)
+            ax.text(left, y, title, ha="left", va="center", fontsize=8)
+            for detail in details:
+                y -= line
+                ax.text(left, y, detail, ha="left", va="center", fontsize=7, color=MUTED)
+            y -= step + gap
+
+    entries(lefts[0], columns[0][1], [
+        ("ASVspoof 2019 LA", ["4000, 800 или 100"]), ("ASVspoof 2021 LA", ["4000 или 800"]), ("In-the-Wild", ["4000 или 800"]),
+        ("ASVspoof 5", ["6000 подлинных,", "1500 на способ подделки"])])
+    entries(lefts[1], columns[1][1], [
+        ("Искажения", ["шум, реверберация,", "фильтр, сжатие"]), ("Атаки по градиенту", ["FGSM, PGD,", "проверка силы атаки"]),
+        ("Атаки без градиента", ["SPSA, Square Attack"]), ("Перенос возмущений", ["с модели на модель"]), ("Преобразования входа", ["как защита"])])
+    entries(lefts[3], columns[3][1], [
+        ("EER, ΔEER", ["с доверительным", "интервалом"]), (r"$C_{\mathrm{llr}}$, min$C_{\mathrm{llr}}$, minDCF", ["калибровка и цена ошибок"]),
+        ("Доля успеха атаки", []), ("Согласованность", ["градиентов двух моделей"]), ("PESQ, STOI", ["качество речи"])])
+
+    families = [
+        ("none", "Без предобученного энкодера", [("LFCC-LR", "X", True), ("RawNet2", "P", True), ("AASIST", "o", True), ("AASIST (B02)", "o", False)]),
+        ("xlsr", "XLS-R 300M", [("SSL-AASIST", "o", True), ("XLSR-Mamba", "s", True), ("Nes2Net-X", "^", True), ("Spectra-AASIST3", "D", True), ("Зонд", "v", True)]),
+        ("wavlm", "WavLM-large", [("Nes2Net", "^", True), ("Зонд", "v", True)]),
+        ("xlsr53", "XLSR-53", [("AASIST3", "D", True)]),
+        (None, "Три других энкодера", [("Шесть зондов", "v", False)]),
     ]
-    tint = {"none": "#fdeee6", "xlsr": "#e8f2fd", "wavlm": "#e2f7f2", "xlsr53": "#efefef", None: "white"}
-    fig, ax = plt.subplots(figsize=(WIDTH, 3.85))
-    ax.set_xlim(-0.04, 13.04)
-    ax.set_ylim(0.7, 8.6)
-    ax.axis("off")
-    top, height, step, gap = 8.6, 1.25, 2.05, 0.14
-    for index, (name, cells) in enumerate(rows):
-        y = top - index * step - 0.38 - height
-        ax.text(0.02, y + height + 0.1, name, ha="left", va="bottom", fontsize=8, fontweight="bold")
-        unit = (13 - gap * (len(cells) - 1)) / sum(w for _, w, _ in cells)
-        x = 0
-        for text, weight, family in cells:
-            box(ax, x, y, unit * weight, height, text, tint[family], HUE.get(family, "#9c9c9c"), size=7.5)
-            x += unit * weight + gap
-        if index < len(rows) - 1:
-            arrow(ax, (6.5, y - 0.05), (6.5, y - 0.44))
+    y, left = start, lefts[2]
+    for index, (family, title, members) in enumerate(families):
+        if index:
+            ax.plot([left, left + columns[2][1] - 0.16], [y + line / 2 + gap / 2 + 0.005] * 2, color="#d4d4d4", linewidth=0.6)
+        ax.text(left, y, title, ha="left", va="center", fontsize=7, color=MUTED)
+        color = HUE.get(family, "#9c9c9c")
+        for position, (name, marker, filled) in enumerate(members):
+            if position % 2 == 0:
+                y -= step
+            place = left + 0.05 + (position % 2) * 0.98
+            ax.plot([place], [y], marker=marker, markersize=SIZE.get(marker, 5), color=color, markerfacecolor=color if filled else "white",
+                    markeredgecolor=color, markeredgewidth=0 if filled else 1.0, linestyle="none")
+            ax.text(place + 0.09, y - 0.004, name, ha="left", va="center", fontsize=8)
+        y -= step + 0.065
     save(fig, "design")
 
 
@@ -521,15 +587,15 @@ def fig_coverage():
         ("Записи шума, птиц, помещений", {"real_noise", "real_bird", "real_rir"}), ("«Отмывание»", {"laundering"}),
         ("Начальная тишина", {"trim_lead", "pad_lead", "lead_energy"}), ("Шум 45–70 дБ", {"noise_fine", "noise_fine_real"}),
         ("Атаки FGSM и PGD", None), ("Перенос атак", None), ("Проверка силы атаки", None), ("Преобразования входа", None), ("PESQ, STOI", None),
-        ("Записи ASVspoof 5", None),
+        ("Исходные записи", None),
     ]
     columns = [name for name, _ in kinds]
-    models = POOL + ["aasist_asv5", "probes"]
+    models = POOL
     datasets = [("asvspoof2019_la", "ASVspoof 2019 LA"), ("asvspoof2021_la", "ASVspoof 2021 LA"), ("in_the_wild", "In-the-Wild"), ("asvspoof5", "ASVspoof 5")]
     grid = {d: pd.DataFrame(0, index=models, columns=columns) for d, _ in datasets}
     for (dataset, model), frame in sweep.groupby(["dataset", "model_name"]):
         for name, members in kinds:
-            if members and set(frame.distortion_type) & members:
+            if model in models and members and set(frame.distortion_type) & members:
                 grid[dataset].loc[model, name] = 1
     for _, row in clean[(clean.n == 8000) & clean.model_name.isin(POOL)].iterrows():
         grid[row.dataset].loc[row.model_name, "Чистые записи"] = 1
@@ -537,9 +603,7 @@ def fig_coverage():
         if dataset in grid and model in models:
             grid[dataset].loc[model, "Атаки FGSM и PGD"] = 1
     for (group, dataset, model), _ in transfer.groupby(["run_group", "dataset", "source_model"]):
-        if group == "runs_probes":
-            grid[dataset].loc["probes", ["Атаки FGSM и PGD", "Перенос атак"]] = 1
-        elif group in ("runs", "runs_fine", "runs_spectrafix", FIX) and model in models:
+        if group in ("runs", "runs_fine", "runs_spectrafix", FIX) and model in models:
             grid[dataset].loc[model, "Перенос атак"] = 1
     for model in attack[attack.run_group.isin(["runs_strength", FIX]) & attack.distortion_type.isin(["pgd_restarts", "pgd_margin", "pgd_warm"])].model_name.unique():
         grid["asvspoof2019_la"].loc[model, "Проверка силы атаки"] = 1
@@ -549,16 +613,24 @@ def fig_coverage():
         grid["asvspoof2019_la"].loc[model, "PESQ, STOI"] = 1
     for model in clean[clean.dataset == "asvspoof5"].model_name.unique():
         if model in models:
-            grid["asvspoof5"].loc[model, "Записи ASVspoof 5"] = 1
+            grid["asvspoof5"].loc[model, "Исходные записи"] = 1
     used = {d: [c for c in columns if grid[d][c].any()] for d, _ in datasets}
-    fig, axes = plt.subplots(1, 4, figsize=(WIDTH, 3.3), sharey=True, gridspec_kw={"width_ratios": [len(used[d]) for d, _ in datasets], "wspace": 0.06})
-    names = [MODELS[m][0] if m in MODELS else {"aasist_asv5": "AASIST (B02)", "probes": "Шесть зондов"}[m] for m in models]
+    gradient = ["Атаки FGSM и PGD", "Перенос атак", "Проверка силы атаки", "Преобразования входа", "PESQ, STOI"]
+    for dataset, _ in datasets:
+        assert not grid[dataset].loc["reference_lfcc_logreg", gradient].any()
+        grid[dataset].loc["reference_lfcc_logreg", gradient] = 2
+    fig, axes = plt.subplots(1, 4, figsize=(WIDTH, 2.9), sharey=True, gridspec_kw={"width_ratios": [len(used[d]) for d, _ in datasets], "wspace": 0.06})
+    done, absent = HUE["xlsr"], "#e6e6e6"
     for ax, (dataset, title) in zip(axes, datasets):
         values = grid[dataset][used[dataset]].to_numpy()
-        tiles(ax, values, ListedColormap(["#efefef", "#257de0"]), 0, 1)
+        tiles(ax, values, ListedColormap([absent, done, "white"]), 0, 2)
+        for row, column in np.argwhere(values == 2):
+            ax.plot([column - 0.2, column + 0.2], [row, row], color=MUTED, linewidth=0.9)
         ax.set_xticks(range(values.shape[1]), used[dataset], rotation=90, fontsize=7)
-        ax.set_yticks(range(len(models)), names)
-        ax.set_title(title if values.shape[1] > 3 else title.replace(" ", "\n"), pad=5, fontsize=7.5)
+        ax.set_yticks(range(len(models)), [MODELS[m][0] for m in models])
+        ax.set_title(title, pad=5, fontsize=7.5)
+    fig.legend(handles=[Patch(color=done, label="измерено"), Patch(color=absent, label="не измерялось"), Line2D([], [], color=MUTED, linewidth=0.9, label="неприменимо: градиент модели недоступен")],
+               loc="lower center", bbox_to_anchor=(0.5, 0.955), ncol=3, frameon=False, handlelength=1.1, handleheight=0.9, columnspacing=1.8)
     save(fig, "coverage")
 
 
