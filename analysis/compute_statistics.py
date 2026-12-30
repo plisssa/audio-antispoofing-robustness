@@ -10,7 +10,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--results", default="results")
 args = parser.parse_args()
 
-LA, LA21, ITW = "asvspoof2019_la", "asvspoof2021_la", "in_the_wild"
+LA, LA21, ITW, ASV5 = "asvspoof2019_la", "asvspoof2021_la", "in_the_wild", "asvspoof5"
 CORPORA = {LA: "ASVspoof 2019 LA", LA21: "ASVspoof 2021 LA", ITW: "In-the-Wild"}
 LFCC, SPECTRA, AASIST3 = "reference_lfcc_logreg", "spectra_aasist3", "aasist3_kan"
 RAW = ["aasist", "rawnet2"]
@@ -20,10 +20,11 @@ WAVLM = {"nes2net", "wavlm_linear"}
 DIRECT = ["pgd", "pgd_restarts", "pgd_margin"]
 STRONGEST = [*DIRECT, "pgd_warm"]
 DEFENCES = ["mp3_64", "bandpass_4k", "encodec_24", "noise_30db", "noise_20db"]
+LA_TRAINED = [*RAW, *TUNED, "xlsr_linear", "wavlm_linear"]
 
-clean, sweep, attack, transfer, alignment, perceptual, defence, asv5, encoders = (
+clean, sweep, attack, transfer, alignment, perceptual, defence, asv5, encoders, gradcheck = (
     pd.read_csv(f"{args.results}/{name}.csv")
-    for name in ("clean", "sweep", "attack", "transfer", "alignment", "perceptual", "defence", "asv5_per_attack", "encoders")
+    for name in ("clean", "sweep", "attack", "transfer", "alignment", "perceptual", "defence", "asv5_per_attack", "encoders", "gradcheck")
 )
 sweep = sweep[sweep.run_group != "runs_large"]
 sweep = sweep.assign(kind=sweep.distortion_type.str.replace(r"^telephony_.*", "telephony", regex=True))
@@ -58,6 +59,15 @@ def sign_test(wins, total):
     return binomtest(int(wins), int(total), 0.5, alternative="greater").pvalue
 
 
+def p_value(p):
+    return f"p = {show(p, 4)}" if p >= 0.00005 else "p < 0.0001"
+
+
+def wilson(rate, total):
+    bounds = binomtest(round(rate * total), total).proportion_ci(method="wilson")
+    return span([bounds.low, bounds.high], 2)
+
+
 def success(frame, kinds):
     return frame[frame.distortion_type.isin(kinds)].pivot_table(index="model_name", columns="level", values="attack_success_rate", aggfunc="max")
 
@@ -84,22 +94,31 @@ def clean_quality():
     print(f"  In-the-Wild, share of Cllr lost to calibration, %: {listing(100 * (1 - lowest[ITW] / cllr[ITW])[TUNED], 0)}")
     small = clean[(clean.n == 1600) & (clean.dataset == LA)].groupby("model_name").eer.median().nsmallest(5)
     print(f"  ASVspoof 2019 LA, 800 per class, errors per class at the five lowest EER: {listing(800 * small, 1)}")
+    print(f"  ASVspoof 2019 LA, 4000 per class, errors per class at the five lowest EER: {listing(4000 * eer[LA].nsmallest(5), 1)}")
     return eer
 
 
 def rank_agreement(eer):
     print("\norder of the models by clean EER: Spearman rho between corpora, 95 % interval by the Fisher transformation")
+    eer = eer.assign(**{ASV5: asv5[asv5.attack == "all"].set_index("model_name").eer})
+    corpora = {**CORPORA, ASV5: "ASVspoof 5"}
     p_values = []
     for name, models, first, second in (
         ("all models", eer.index, LA, ITW),
         ("all models", eer.index, LA, LA21),
         ("all models", eer.index, LA21, ITW),
+        ("all models", eer.index, LA, ASV5),
+        ("all models", eer.index, ITW, ASV5),
         ("without nes2net_v2 and the linear probes", eer.index.drop(["nes2net_v2", "xlsr_linear", "wavlm_linear"]), LA, ITW),
     ):
         rho, p = spearmanr(eer[first][models], eer[second][models])
         interval = np.tanh(np.arctanh(rho) + norm.ppf([0.025, 0.975]) / np.sqrt(len(models) - 3))
-        print(f"  {name}, {CORPORA[first]} and {CORPORA[second]}: n {len(models)}, rho {show(rho, 2)} ({span(interval, 2)}), p = {show(p, 4)}")
+        print(f"  {name}, {corpora[first]} and {corpora[second]}: n {len(models)}, rho {show(rho, 2)} ({span(interval, 2)}), {p_value(p)}")
         p_values.append(p)
+    rho, p = zip(*(spearmanr(eer[LA].drop(model), eer[ITW].drop(model)) for model in eer.index))
+    print(f"  leaving one model out, ASVspoof 2019 LA and In-the-Wild: rho {span(rho, 2)}, p {span(p)}")
+    places = eer.rank(method="min").astype(int)
+    print("  place by EER on ASVspoof 2019 LA and In-the-Wild: " + ", ".join(f"{model} {row[LA]} and {row[ITW]}" for model, row in places.sort_values(LA).iterrows()))
     return p_values[0]
 
 
@@ -109,7 +128,12 @@ def distortions():
     worst = main.loc[main.groupby("model_name").delta_eer.idxmax()].sort_values("delta_eer", ascending=False)
     print("\ndistortions, ASVspoof 2019 LA: largest increase in EER, 95 % bootstrap interval")
     for row in worst.itertuples():
-        print(f"  {row.model_name}: {show(row.delta_eer)} ({show(row.delta_eer_ci_low)} to {show(row.delta_eer_ci_high)}), {row.kind} {row.level:g}")
+        print(f"  {row.model_name}: {show(row.delta_eer)} ({show(row.delta_eer_ci_low)} to {show(row.delta_eer_ci_high)}), {row.kind} {row.level:g}, EER {show(row.eer)}")
+    strongest = worst.set_index("model_name").kind
+    for key in (LA21, ITW):
+        frame = sweep[(sweep.dataset == key) & sweep.kind.isin(main.kind)]
+        other = frame.loc[frame.groupby("model_name").delta_eer.idxmax()].set_index("model_name").kind
+        print(f"  on {CORPORA[key]} the same kind gives the largest increase for {(other == strongest[other.index]).sum()} of {len(other)} models")
     print("\ndistortions, ASVspoof 2019 LA: largest increase in EER by kind")
     print(main.pivot_table(index="model_name", columns="kind", values="delta_eer", aggfunc="max").to_string(float_format=show))
     for kind, unit in (("noise", "SNR, dB"), ("reverb", "RT60, s"), ("neural_encodec", "kbit/s")):
@@ -119,16 +143,22 @@ def distortions():
     band = main[(main.kind == "bandpass") & (main.level == 3400)].set_index("model_name").delta_eer
     laundering = home[home.kind == "laundering"].groupby("model_name").delta_eer
     silence = home[home.kind.isin(["pad_lead", "trim_lead"]) & (home.level == 1000)].pivot(index="model_name", columns="kind", values="delta_eer")
+    opening = sweep[sweep.kind.isin(["pad_lead", "trim_lead", "lead_energy"])].assign(raw=lambda frame: frame.model_name.isin(RAW))
+    quiet = opening[(opening.kind == "lead_energy") & (opening.dataset == LA)].groupby("model_name").delta_eer
     print("\nother distortions: increase in EER")
     print(f"  telephone codecs: {apart(telephone)}")
     print(f"  band 100-3400 Hz: {apart(band)}")
     print("  laundering, range over noise levels: " + ", ".join(f"{model} {span(values, 2)}" for model, values in laundering))
     print(f"  one second of silence added: {listing(silence.pad_lead[RAW])}; first second removed: {listing(silence.trim_lead[RAW])}; other models up to {show(silence.drop(RAW).max().max())}")
+    print("  quiet beginning removed: " + ", ".join(f"{model} {span(quiet.get_group(model))}" for model in RAW))
+    print(f"  any change of the beginning: other models up to {show(opening[(opening.dataset == LA) & ~opening.raw].delta_eer.max())}; "
+          f"In-the-Wild, {' and '.join(RAW)} up to {show(opening[(opening.dataset == ITW) & opening.raw].delta_eer.max())}")
     wild = sweep[sweep.dataset == ITW].groupby(["model_name", "kind"]).delta_eer.max().unstack()
     start = clean[(clean.n == 1600) & (clean.dataset == ITW) & (clean.model_name == "aasist")].eer.median()
     print(f"  In-the-Wild: MUSAN noise weaker than pink noise for {(wild.real_noise < wild.noise).sum()} of {len(wild)} models, "
           f"RIRS rooms weaker than synthetic reverberation for {(wild.real_rir < wild.reverb).sum()}, ESC-50 birds stronger than the chirp for {(wild.real_bird > wild.chirp).sum()}")
     print(f"  In-the-Wild, aasist: {listing(wild.loc['aasist', ['noise', 'reverb']])}, clean EER {show(start, 2)}")
+    print(f"  In-the-Wild, laundering, largest over noise levels: {listing(wild.laundering.sort_values(ascending=False), 2)}")
 
 
 def attack_against_noise():
@@ -148,6 +178,12 @@ def attack_against_noise():
     print(f"  noise: {apart(loudest.max(axis=1))}")
     print(f"  PGD stronger than both noises at every level: {stronger.sum()} of {len(stronger)} models, sign test p = {show(p, 4)}; "
           f"without {AASIST3}: {rest.sum()} of {len(rest)}, p = {show(sign_test(rest.sum(), len(rest)), 4)}")
+    print(f"  measured SNR of PGD above the nominal one by {span(pgd.strength_value - pgd.level, 1)} dB")
+    direct = matrix[matrix.distortion_type == "pgd"].pivot(index="model_name", columns="level", values="delta_eer")
+    coarse = sweep[(sweep.dataset == LA) & (sweep.kind == "noise")].pivot(index="model_name", columns="level", values="delta_eer")
+    common = direct.columns.intersection(coarse.columns)
+    louder = (direct[common] > coarse.loc[direct.index, common]).all(axis=1)
+    print(f"  PGD stronger than pink noise at {', '.join(f'{level:g}' for level in common)} dB: {louder.sum()} of {len(louder)} models")
     print("\nPGD and noise at 50 dB: increase in EER (PGD / pink / MUSAN), attack success rate, spoofed accepted, bona fide rejected")
     for row in pgd[pgd.level == 50].sort_values("attack_success_rate").itertuples():
         cells = " / ".join(show(value, sign=True) for value in (row.delta_eer, pink[50][row.model_name], musan[50][row.model_name]))
@@ -170,6 +206,10 @@ def attack_strength():
     for model in strong.index:
         cells = ", ".join(f"{level:g} dB {show(weak[level][model])}/{show(value)}" for level, value in strong.loc[model].dropna().items())
         print(f"  {model}: {cells}; threshold {threshold(weak.loc[model])} / {threshold(strong.loc[model])} dB")
+    recognised = (200 * (1 - clean[(clean.n == 200) & (clean.dataset == LA)].groupby("model_name").eer.median())).round().astype(int)
+    nearest = (strong - 0.5).abs().idxmin(axis=1)
+    print("  strongest attack at the SNR where it is closest to 0.5, 95 % Wilson interval: "
+          + ", ".join(f"{model} {level:g} dB {show(strong[level][model])} ({wilson(strong[level][model], recognised[model])})" for model, level in nearest.items()))
     gain = (strong - weak).stack()
     raw = gain.index.get_level_values("model_name").isin(RAW)
     for name, values in (("models with a pretrained encoder", gain[~raw]), ("models on the raw waveform", gain[raw])):
@@ -189,17 +229,29 @@ def masking():
     print("\nmasking checks: best direct attack / transfer from a surrogate / warm start from the surrogate")
     for model in direct.index:
         print(f"  {model}: " + ", ".join(f"{level} dB {show(direct[level][model])}/{show(moved[level][model])}/{show(started[level][model])}" for level in (50, 45)))
+    print(f"  warm start over the best direct attack at 50 dB: {listing((started - direct)[50].sort_values(ascending=False))}")
+    own = matrix[matrix.distortion_type == "pgd"].pivot(index="model_name", columns="level", values="delta_eer")
+    received = transfer[transfer.run.str.endswith("_asv19_attack_matrix") & (transfer.distortion_type == "pgd")]
+    best = received.pivot_table(index="transfer_model", columns="level", values="delta_eer", aggfunc="max").loc[own.index]
+    for model in own.index[(best > own).any(axis=1)]:
+        print(f"  {model}, increase in EER under PGD from the best source / direct PGD: " + ", ".join(f"{level:g} dB {show(best[level][model])}/{show(own[level][model])}" for level in own.columns))
     queries = success(attack, ["spsa"])
     print("  SPSA: " + ", ".join(f"{model} 50 dB {show(queries[50][model])}, 45 dB {show(queries[45][model])}" for model in queries.index))
     print("\nattack success rate on the attacked model by SNR, ASVspoof 2019 LA")
-    print(matrix[matrix.distortion_type.isin(["pgd", "fgsm"])].pivot(index=["model_name", "distortion_type"], columns="level", values="attack_success_rate").to_string(float_format=show))
+    print(matrix[matrix.distortion_type.isin(["pgd", "pgd_l2", "fgsm"])].pivot(index=["model_name", "distortion_type"], columns="level", values="attack_success_rate").to_string(float_format=show))
 
 
-def transfer_pairs():
+def gradient_check():
+    print("\ngradient check, median over 40 recordings: measured change of the logit margin divided by the change predicted from the gradient")
+    for row in gradcheck.itertuples():
+        print(f"  {row.model}: {show(row.fine_ratio)} at 80 dB, {show(row.attack_sign_step_realised)} for one step along the sign of the gradient at 50 dB")
+
+
+def transfer_pairs(kind="pgd", level=20):
     home = transfer[transfer.run.str.endswith("_asv19_attack_matrix")]
     other = transfer[transfer.run_group.isin(["runs_fine", "runs_spectra"]) & transfer.run.str.endswith("_attack")]
     rows = pd.concat([home, other], ignore_index=True)
-    rows = rows[(rows.distortion_type == "pgd") & (rows.level == 20)].rename(columns={"source_model": "source", "transfer_model": "victim"})
+    rows = rows[(rows.distortion_type == kind) & (rows.level == level)].rename(columns={"source_model": "source", "transfer_model": "victim"})
     rows["shared"] = [int({source, victim} <= XLSR or {source, victim} <= WAVLM) for source, victim in zip(rows.source, rows.victim)]
     rows["victim_clean"] = (rows.eer - rows.delta_eer).groupby([rows.dataset, rows.victim]).transform("median")
     gradients = alignment[alignment.run_group.isin(["runs_align", "runs_aasist3"])][["dataset", "source", "victim", "sign_alignment_mean", "cosine_mean"]]
@@ -271,17 +323,53 @@ def transfer_between_models(pairs):
     rest = without(pairs, SPECTRA)
     compare_pairs(f"ASVspoof 2019 LA without {SPECTRA}", rest[rest.dataset == LA], ["source"])
     compare_pairs(f"three corpora without {SPECTRA}", rest, everywhere)
+    single = pd.Series({model: ols(without(pairs, model), ["shared", "victim_clean"], everywhere) for model in sorted(set(pairs.source))})
+    print(f"  three corpora, leaving one model out: adjusted effect {span(single)}, smallest without {single.idxmin()}, largest without {single.idxmax()}")
     observed, reached, total, _ = permutation(pairs, everywhere, first=XLSR | {AASIST3})
     print(f"  three corpora with {AASIST3} in the XLS-R group: adjusted effect {show(observed, sign=True)} ({reached}/{total}, p = {show(reached / total, 4)})")
     return p
 
 
+def transfer_by_level():
+    print("\ntransfer of PGD by SNR: median increase in EER of the victim, same / different pretrained checkpoints (largest with the same checkpoint)")
+    frames = {level: transfer_pairs(level=level) for level in (40, 30, 20, 10)}
+    for key, name in CORPORA.items():
+        cells = []
+        for level, frame in frames.items():
+            same, different = (frame[(frame.dataset == key) & (frame.shared == flag)].delta_eer for flag in (1, 0))
+            cells.append(f"{level} dB {show(same.median())}/{show(different.median())} ({show(same.max())})")
+        print(f"  {name}: {', '.join(cells)}")
+
+
+def transfer_by_attack(pairs):
+    print("\ntransfer of FGSM and PGD-L2 at 20 dB: increase in EER of the victim, encoders from the same or from different pretrained checkpoints")
+    everywhere = ["dataset", "source"]
+    fgsm, bounded = transfer_pairs("fgsm"), transfer_pairs("pgd_l2")
+    for name, frame in (("FGSM", fgsm), ("PGD-L2", bounded)):
+        for key, corpus in CORPORA.items():
+            compare_pairs(f"{name}, {corpus}", frame[frame.dataset == key], ["source"])
+        compare_pairs(f"{name}, three corpora", frame, everywhere)
+    measured = bounded[["dataset", "source", "victim"]]
+    for name, frame in (("PGD", pairs), ("FGSM", fgsm)):
+        compare_pairs(f"{name}, the pairs measured with PGD-L2", frame.merge(measured), everywhere)
+    moved = bounded[(bounded.source == SPECTRA) & bounded.victim.isin(XLSR)].set_index("victim").delta_eer
+    print(f"  PGD-L2 from {SPECTRA} inside the XLS-R group, ASVspoof 2019 LA: {listing(moved.sort_values())}")
+    direct = attack[(attack.level == 20) & attack.run_group.isin(["runs", "runs_aasist3", "runs_fine", "runs_spectra"]) & attack.run.str.endswith(("_attack_matrix", "_attack"))]
+    rates = direct.pivot(index=["distortion_type", "model_name"], columns="dataset", values="attack_success_rate")
+    print("\nattack success rate on the attacked model at 20 dB by corpus")
+    print(rates.rename(columns=CORPORA).to_string(float_format=show, na_rep="-"))
+    tuned = [*TUNED, SPECTRA]
+    print(f"  FGSM on {', '.join(tuned)}: " + ", ".join(f"{name} {span(rates.loc['fgsm'][key][tuned])}" for key, name in CORPORA.items()))
+
+
 def transfer_details(pairs):
     gain = pairs[pairs.dataset == LA].set_index(["source", "victim"]).delta_eer
-    noise = sweep[(sweep.dataset == LA) & (sweep.kind == "noise") & (sweep.level == 20)].set_index("model_name").delta_eer.drop(LFCC)
+    pink = sweep[(sweep.kind == "noise") & (sweep.level == 20)].pivot(index="model_name", columns="dataset", values="delta_eer").drop(LFCC)
+    noise = pink[LA]
     group, victim = sorted(XLSR - {SPECTRA}), gain.xs(AASIST3, level="victim")
     print("\ntransfer of PGD at 20 dB, ASVspoof 2019 LA: single models")
-    print(f"  pink noise at 20 dB, for comparison: {apart(noise)}")
+    print(f"  pink noise at 20 dB, for comparison: {apart(noise)}; "
+          + ", ".join(f"{CORPORA[key]} without {AASIST3} up to {show(pink[key].drop(AASIST3).max())}" for key in (LA21, ITW)))
     print(f"  {AASIST3} as the victim: {span(victim)}, not above pink noise for {(victim <= noise[AASIST3]).sum()} of {len(victim)} sources")
     print(f"  {SPECTRA} -> {AASIST3}: {show(gain[SPECTRA, AASIST3])}")
     print(f"  ssl_aasist -> xlsr_mamba, nes2net_v2, xlsr_linear: {span([gain['ssl_aasist', model] for model in group if model != 'ssl_aasist'])}")
@@ -291,6 +379,14 @@ def transfer_details(pairs):
         received = gain.xs(SPECTRA, level="victim")
         others = [gain[one, two] for one in group for two in group if one != two]
         print(f"  {name}: {span(gain[SPECTRA][group])} / {span(received[group])} / {span(others)}; {received.idxmax()} {show(received.max())}")
+        gap = (gain[SPECTRA][group] - pink[key][group]).abs().max()
+        print(f"    pink noise at 20 dB on the other models: {span(pink[key][group])}, differs from the perturbations of {SPECTRA} by up to {show(gap)}")
+    print(f"\ntransfer of PGD at 20 dB between the models trained only on ASVspoof 2019 LA ({', '.join(LA_TRAINED)}): "
+          "median increase in EER, same / different pretrained checkpoints / wavlm_linear and the XLS-R group")
+    alike = pairs[pairs.source.isin(LA_TRAINED) & pairs.victim.isin(LA_TRAINED)]
+    crossed = alike.shared.eq(0) & ~alike.source.isin(RAW) & ~alike.victim.isin(RAW)
+    for key, name in CORPORA.items():
+        print(f"  {name}: " + " / ".join(show(alike[(alike.dataset == key) & chosen].delta_eer.median()) for chosen in (alike.shared == 1, alike.shared == 0, crossed)))
     print("\noverlap: pairs with different checkpoints above the weakest pair with the same checkpoint")
     rest = without(pairs, SPECTRA)
     for key in (LA, ITW):
@@ -338,7 +434,12 @@ def mechanism(pairs):
     for name, frame in (("all models", pairs), (f"without {SPECTRA}", without(pairs, SPECTRA))):
         base = ols(frame, ["shared", "victim_clean"], ["dataset", "source"])
         mediated = ols(frame, ["shared", "victim_clean", "sign_alignment_mean"], ["dataset", "source"])
-        print(f"  adjusted effect of the same checkpoint, {name}: {show(base, sign=True)} -> {show(mediated, sign=True)} with alignment ({show(100 * (1 - mediated / base), 0)} % explained)")
+        print(f"  adjusted effect of the same checkpoint, {name}: {show(base, sign=True)} -> {show(mediated, sign=True)} with alignment ({show(100 * (1 - mediated / base), 0)} % smaller)")
+    spectra = pairs[(pairs.shared == 1) & ((pairs.source == SPECTRA) | (pairs.victim == SPECTRA))].sign_alignment_mean.abs()
+    print(f"  {SPECTRA} and the other models of its checkpoint, three corpora: sign alignment up to {show(spectra.max())} in absolute value over {len(spectra)} measurements")
+    chosen = pairs[(pairs.dataset == LA) & pairs.source.isin(["xlsr_linear", "nes2net_v2"]) & pairs.victim.isin(["xlsr_linear", "nes2net_v2"])]
+    for row in chosen.itertuples():
+        print(f"  ASVspoof 2019 LA, {row.source} -> {row.victim}: sign alignment {show(row.sign_alignment_mean)}, increase in EER {show(row.delta_eer)}")
     print(f"  aasist and aasist_asv5, ASVspoof 5: sign alignment {span(alignment[alignment.run_group == 'runs_asv5b'].sign_alignment_mean, 4)}")
 
 
@@ -366,24 +467,39 @@ def probe_seeds():
 
 
 def asvspoof5():
-    table = asv5[asv5.attack.isin(["A17", "A18"])].pivot_table(index="model_name", columns="attack", values="eer")
+    table = asv5[asv5.attack.isin(["all", "A17", "A18"])].pivot(index="model_name", columns="attack", values="eer")
+    print(f"\nASVspoof 5: EER over 16 spoofing methods\n  {listing(table['all'].sort_values())}")
     print("\nASVspoof 5: EER on A17 and on A18 (A17 after the Malafide filter), change")
     for model, change in (table.A18 - table.A17).sort_values(ascending=False).items():
         print(f"  {model}: {show(table.A17[model])} -> {show(table.A18[model])}, {show(change, sign=True)}")
 
 
 def defences():
-    rows = defence[(defence.distortion_type == "pgd") & (defence.level == 40)].set_index(["model_name", "defence", "run_group"])
+    rows = defence[(defence.distortion_type == "pgd") & defence.run_group.isin(["runs_aasist3", "runs_defence", "runs_defence_noise"])]
+    rows = rows[(rows.run_group != "runs_defence_noise") | (rows.defence != "encodec_24")]
+    rates, costs, bare = (rows.pivot(index=["level", "model_name"], columns="defence", values=name) for name in ("asr_defended", "defence_cost_eer", "asr_attacked"))
     print("\ndefences against PGD at 40 dB: attack success rate without a defence, then with it (change of clean EER)")
     for model in ("aasist", *TUNED, "xlsr_linear", AASIST3):
-        found = {name: rows.loc[(model, name, "runs_aasist3" if model == AASIST3 else "runs_defence_noise" if name.startswith("noise") else "runs_defence")] for name in DEFENCES}
-        print(f"  {model}: {show(found['mp3_64'].asr_attacked)}; " + ", ".join(f"{name} {show(row.asr_defended)} ({show(row.defence_cost_eer, sign=True)})" for name, row in found.items()))
+        print(f"  {model}: {show(bare.mp3_64[40, model])}; " + ", ".join(f"{name} {show(rates[name][40, model])} ({show(costs[name][40, model], sign=True)})" for name in DEFENCES))
+    untouched = matrix[(matrix.distortion_type == "pgd") & (matrix.level == 40)].set_index("model_name").attack_success_rate
+    print(f"  without a defence the success rate differs from the transfer runs by up to {show((bare.mp3_64[40] - untouched).abs().max())}")
+    print(f"  noise at 60 dB changes the success rate by up to {show((rates.noise_60db - bare.noise_60db).abs().max())} at 10-40 dB")
+    print("\nbest of these defences by SNR: attack success rate, range over the six models")
+    for level in (40, 30, 20, 10):
+        lowest = rates.loc[level][DEFENCES].min(axis=1)
+        print(f"  {level} dB: {span(lowest)} ({listing(lowest)})")
     adaptive = defence[defence.run_group.str.startswith("runs_eot30") & (defence.defence == "noise_20db")].set_index(["model_name", "level", "distortion_type"])
     print("\nadaptive attack (EOT over 30 noise samples) against 20 dB noise: PGD / EOT without the defence, PGD / EOT with the defence")
     for model in ("ssl_aasist", "xlsr_mamba"):
         for level in (30, 40):
             plain, eot = adaptive.loc[(model, level, "pgd")], adaptive.loc[(model, level, "pgd_eot")]
             print(f"  {model} {level} dB: {show(plain.asr_attacked)} / {show(eot.asr_attacked)}, {show(plain.asr_defended)} / {show(eot.asr_defended)}")
+    print("\nthe same attack at 30 dB against defences it was not built for, PGD / EOT; EOT over 4 noise samples against 20 dB noise")
+    left = defence[defence.level == 30].set_index(["run_group", "defence", "distortion_type", "model_name"]).asr_defended
+    for model in ("ssl_aasist", "xlsr_mamba"):
+        rate = left.xs(model, level="model_name")
+        cells = [f"{name} {show(rate[f'runs_eot30_{model}', name, 'pgd'])} / {show(rate[f'runs_eot30_{model}', name, 'pgd_eot'])}" for name in ("noise_30db", "encodec_24")]
+        print(f"  {model}: {', '.join(cells)}; 4 samples {show(rate['runs_eot', 'noise_20db', 'pgd_eot'])}")
 
 
 def holm(p_values):
@@ -402,7 +518,10 @@ noise_p = attack_against_noise()
 perceptual_quality()
 attack_strength()
 masking()
+gradient_check()
 transfer_p = transfer_between_models(pairs)
+transfer_by_level()
+transfer_by_attack(pairs)
 transfer_details(pairs)
 transfer_by_relation(pairs)
 mechanism(pairs)
